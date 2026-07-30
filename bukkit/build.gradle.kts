@@ -5,8 +5,8 @@ plugins {
 }
 
 applyPlatformAndCoreConfiguration()
-applyCommonArtifactoryConfig()
 applyShadowConfiguration()
+applyCommonArtifactoryConfig()
 
 repositories {
     maven {
@@ -20,7 +20,7 @@ configurations {
 }
 
 dependencies {
-    "compileOnly"("io.papermc.paper:paper-api:1.21.3-R0.1-SNAPSHOT")
+    "compileOnly"("dev.folia:folia-api:26.2.build.1-beta")
     "api"(project(":nuvotifier-api"))
     "api"(project(":nuvotifier-common"))
 }
@@ -30,7 +30,7 @@ tasks.named<Copy>("processResources") {
     val internalVersion = project.ext["internalVersion"]
     inputs.property("internalVersion", internalVersion)
     filesMatching("plugin.yml") {
-        expand("internalVersion" to internalVersion)
+        expand(mapOf("internalVersion" to internalVersion))
     }
 }
 

@@ -19,6 +19,10 @@ public abstract class AbstractPluginMessagingForwardingSink implements Forwardin
     private final ForwardedVoteListener listener;
 
     public void handlePluginMessage(byte[] message) {
+        handlePluginMessage(message, listener);
+    }
+
+    protected static void handlePluginMessage(byte[] message, ForwardedVoteListener listener) {
         String strMessage = new String(message, StandardCharsets.UTF_8);
         try (CharArrayReader reader = new CharArrayReader(strMessage.toCharArray())) {
             JsonReader r = new JsonReader(reader);

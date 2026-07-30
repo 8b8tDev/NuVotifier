@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class FileVoteCache extends MemoryVoteCache {
 
@@ -26,13 +27,17 @@ public class FileVoteCache extends MemoryVoteCache {
         this.cacheFile = cacheFile;
         this.l = plugin.getPluginLogger();
 
-        load();
+        load(cacheFile, l, playerVoteCache, voteCache, cacheLock, voteTTL);
 
+        ReentrantLock cacheLock = this.cacheLock;
+        Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache = this.playerVoteCache;
+        Map<String, Collection<VoteWithRecordedTimestamp>> voteCache = this.voteCache;
+        LoggingAdapter logger = this.l;
         saveTask = plugin.getScheduler().repeatOnPool(() -> {
             try {
-                save();
+                save(cacheFile, cacheLock, playerVoteCache, voteCache, voteTTL, logger);
             } catch (IOException e) {
-                l.error("Unable to save cached votes, votes will be lost if you restart.", e);
+                logger.error("Unable to save cached votes, votes will be lost if you restart.", e);
             }
         }, 3, 3, TimeUnit.MINUTES);
     }
@@ -45,7 +50,14 @@ public class FileVoteCache extends MemoryVoteCache {
         return set;
     }
 
-    private void load() throws IOException {
+    private static void load(
+            File cacheFile,
+            LoggingAdapter logger,
+            Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache,
+            Map<String, Collection<VoteWithRecordedTimestamp>> voteCache,
+            ReentrantLock cacheLock,
+            long voteTTL
+    ) throws IOException {
         // Load the cache from disk
         JsonObject object;
         try (BufferedReader reader = Files.newBufferedReader(cacheFile.toPath(), StandardCharsets.UTF_8)) {
@@ -77,11 +89,11 @@ public class FileVoteCache extends MemoryVoteCache {
         JsonObject servers = object.getAsJsonObject("servers");
 
         for (String player : keySet(players)) {
-            playerVoteCache.put(player, readVotes(players.getAsJsonArray(player)));
+            playerVoteCache.put(player, readVotes(players.getAsJsonArray(player), logger, voteTTL));
         }
 
         for (String server : keySet(servers)) {
-            voteCache.put(server, readVotes(servers.getAsJsonArray(server)));
+            voteCache.put(server, readVotes(servers.getAsJsonArray(server), logger, voteTTL));
         }
 
         if (resave) {
@@ -93,36 +105,51 @@ public class FileVoteCache extends MemoryVoteCache {
             }
 
             if (!cacheFile.renameTo(replacementFile)) {
-                l.error("Backup movement failed! Will not save.");
+                logger.error("Backup movement failed! Will not save.");
                 return;
             }
 
-            l.warn("Saving new vote cache format to file - backup moved to " + replacementFile.getAbsolutePath());
-            save();
+            logger.warn("Saving new vote cache format to file - backup moved to " + replacementFile.getAbsolutePath());
+            save(cacheFile, cacheLock, playerVoteCache, voteCache, voteTTL, logger);
         }
     }
 
-    private Collection<VoteWithRecordedTimestamp> readVotes(JsonArray voteArray) {
+    private static Collection<VoteWithRecordedTimestamp> readVotes(
+            JsonArray voteArray,
+            LoggingAdapter logger,
+            long voteTTL
+    ) {
         Collection<VoteWithRecordedTimestamp> votes = new HashSet<>(voteArray.size());
         for (int i = 0; i < voteArray.size(); i++) {
             JsonObject voteObject = voteArray.get(i).getAsJsonObject();
             VoteWithRecordedTimestamp v = new VoteWithRecordedTimestamp(voteObject);
-            if (hasTimedOut(v))
-                l.warn("Purging out of date vote.", v);
+            if (hasTimedOut(v, voteTTL))
+                logger.warn("Purging out of date vote.", v);
             else
                 votes.add(v);
         }
         return votes;
     }
 
-    public void save() throws IOException {
+    public final void save() throws IOException {
+        save(cacheFile, cacheLock, playerVoteCache, voteCache, voteTTL, l);
+    }
+
+    private static void save(
+            File cacheFile,
+            ReentrantLock cacheLock,
+            Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache,
+            Map<String, Collection<VoteWithRecordedTimestamp>> voteCache,
+            long voteTTL,
+            LoggingAdapter logger
+    ) throws IOException {
         JsonObject votesObject = new JsonObject();
 
         cacheLock.lock();
         try {
             votesObject.addProperty("version", 2);
-            votesObject.add("players", serializeMap(playerVoteCache));
-            votesObject.add("servers", serializeMap(voteCache));
+            votesObject.add("players", serializeMap(playerVoteCache, voteTTL, logger));
+            votesObject.add("servers", serializeMap(voteCache, voteTTL, logger));
         } finally {
             cacheLock.unlock();
         }
@@ -133,6 +160,14 @@ public class FileVoteCache extends MemoryVoteCache {
     }
 
     public JsonObject serializeMap(Map<String, Collection<VoteWithRecordedTimestamp>> map) {
+        return serializeMap(map, voteTTL, l);
+    }
+
+    private static JsonObject serializeMap(
+            Map<String, Collection<VoteWithRecordedTimestamp>> map,
+            long voteTTL,
+            LoggingAdapter logger
+    ) {
         JsonObject o = new JsonObject();
 
         Iterator<Map.Entry<String, Collection<VoteWithRecordedTimestamp>>> entryItr = map.entrySet().iterator();
@@ -144,8 +179,8 @@ public class FileVoteCache extends MemoryVoteCache {
                 VoteWithRecordedTimestamp vote = voteItr.next();
 
                 // if the vote is no longer valid, notify and remove
-                if (hasTimedOut(vote)) {
-                    l.warn("Purging out of date vote.", vote);
+                if (hasTimedOut(vote, voteTTL)) {
+                    logger.warn("Purging out of date vote.", vote);
                     voteItr.remove();
                 } else {
                     array.add(vote.serialize());

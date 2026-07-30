@@ -34,23 +34,26 @@ fun Project.applyRootArtifactoryConfig() {
 }
 
 fun Project.applyCommonArtifactoryConfig() {
-    configure<PublishingExtension> {
-        publications {
-            register<MavenPublication>("maven") {
-                from(components["java"])
-                versionMapping {
-                    usage("java-api") {
-                        fromResolutionOf("runtimeClasspath")
-                    }
-                    usage("java-runtime") {
-                        fromResolutionResult()
+    apply(plugin = "com.jfrog.artifactory")
+    afterEvaluate {
+        configure<PublishingExtension> {
+            publications {
+                register<MavenPublication>("maven") {
+                    from(components["java"])
+                    versionMapping {
+                        usage("java-api") {
+                            fromResolutionOf("runtimeClasspath")
+                        }
+                        usage("java-runtime") {
+                            fromResolutionResult()
+                        }
                     }
                 }
             }
         }
-    }
 
-    tasks.named<ArtifactoryTask>("artifactoryPublish") {
-        publications("maven")
+        tasks.named<ArtifactoryTask>("artifactoryPublish") {
+            publications("maven")
+        }
     }
 }

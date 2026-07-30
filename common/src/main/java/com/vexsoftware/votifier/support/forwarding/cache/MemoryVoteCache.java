@@ -16,7 +16,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class MemoryVoteCache implements VoteCache {
 
     private final LoggingAdapter l;
-    private final long voteTTL;
+    protected final long voteTTL;
 
     protected final Map<String, Collection<VoteWithRecordedTimestamp>> voteCache;
     protected final Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache;
@@ -26,13 +26,21 @@ public class MemoryVoteCache implements VoteCache {
     private final ScheduledVotifierTask sweepTask;
 
     public MemoryVoteCache(VotifierPlugin p, long voteTTL) {
-        voteCache = new HashMap<>();
-        playerVoteCache = new HashMap<>();
+        Map<String, Collection<VoteWithRecordedTimestamp>> voteCache = new HashMap<>();
+        Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache = new HashMap<>();
+        LoggingAdapter logger = p.getPluginLogger();
+        ReentrantLock cacheLock = this.cacheLock;
 
+        this.voteCache = voteCache;
+        this.playerVoteCache = playerVoteCache;
         this.voteTTL = voteTTL;
-
-        this.l = p.getPluginLogger();
-        this.sweepTask = p.getScheduler().repeatOnPool(this::sweep, 12, 12, TimeUnit.HOURS);
+        this.l = logger;
+        this.sweepTask = p.getScheduler().repeatOnPool(
+                () -> sweep(cacheLock, voteCache, playerVoteCache, logger, voteTTL),
+                12,
+                12,
+                TimeUnit.HOURS
+        );
     }
 
     @Override
@@ -100,29 +108,47 @@ public class MemoryVoteCache implements VoteCache {
     }
 
     public void sweep() {
+        sweep(cacheLock, voteCache, playerVoteCache, l, voteTTL);
+    }
+
+    private static void sweep(
+            ReentrantLock cacheLock,
+            Map<String, Collection<VoteWithRecordedTimestamp>> voteCache,
+            Map<String, Collection<VoteWithRecordedTimestamp>> playerVoteCache,
+            LoggingAdapter logger,
+            long voteTTL
+    ) {
         cacheLock.lock();
         try {
-            sweep(voteCache);
-            sweep(playerVoteCache);
+            sweep(voteCache, logger, voteTTL);
+            sweep(playerVoteCache, logger, voteTTL);
         } finally {
             cacheLock.unlock();
         }
     }
 
-    private void sweep(Map<String, Collection<VoteWithRecordedTimestamp>> m) {
+    private static void sweep(
+            Map<String, Collection<VoteWithRecordedTimestamp>> m,
+            LoggingAdapter logger,
+            long voteTTL
+    ) {
         for (Map.Entry<String, Collection<VoteWithRecordedTimestamp>> entry : m.entrySet()) {
             Iterator<VoteWithRecordedTimestamp> vi = entry.getValue().iterator();
             while (vi.hasNext()) {
                 VoteWithRecordedTimestamp v = vi.next();
-                if (hasTimedOut(v)) {
-                    l.warn("Purging out of date vote.", v);
+                if (hasTimedOut(v, voteTTL)) {
+                    logger.warn("Purging out of date vote.", v);
                     vi.remove();
                 }
             }
         }
     }
 
-    protected boolean hasTimedOut(VoteWithRecordedTimestamp v) {
+    protected final boolean hasTimedOut(VoteWithRecordedTimestamp v) {
+        return hasTimedOut(v, voteTTL);
+    }
+
+    protected static boolean hasTimedOut(VoteWithRecordedTimestamp v, long voteTTL) {
         if (voteTTL == -1) return false;
 
         long daysAsMillis = TimeUnit.DAYS.toMillis(voteTTL);
