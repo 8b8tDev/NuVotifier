@@ -1,5 +1,3 @@
-import org.ajoberstar.grgit.Grgit
-
 plugins {
     id("net.kyori.blossom") version "2.1.0" apply false
 }
@@ -20,12 +18,12 @@ logger.lifecycle("""
 applyRootArtifactoryConfig()
 
 if (!project.hasProperty("gitCommitHash")) {
-    apply(plugin = "org.ajoberstar.grgit")
     ext["gitCommitHash"] = try {
-        Grgit.open(mapOf("currentDir" to project.rootDir))?.head()?.abbreviatedId
+        providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+        }.standardOutput.asText.get().trim()
     } catch (e: Exception) {
         logger.warn("Error getting commit hash", e)
-
         "no.git.id"
     }
 }

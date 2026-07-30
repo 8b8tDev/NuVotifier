@@ -5,11 +5,10 @@ import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.named
 
-fun Project.applyPlatformAndCoreConfiguration(javaRelease: Int = 8) {
+fun Project.applyPlatformAndCoreConfiguration(javaRelease: Int = 25) {
     applyCommonConfiguration()
     apply(plugin = "java")
     apply(plugin = "maven-publish")
-    apply(plugin = "com.jfrog.artifactory")
     applyCommonJavaConfiguration(
         sourcesJar = true,
         javaRelease = javaRelease,
@@ -20,7 +19,7 @@ fun Project.applyPlatformAndCoreConfiguration(javaRelease: Int = 8) {
 }
 
 fun Project.applyShadowConfiguration() {
-    apply(plugin = "com.github.johnrengelman.shadow")
+    apply(plugin = "com.gradleup.shadow")
     tasks.named<ShadowJar>("shadowJar") {
         archiveClassifier.set("dist")
         dependencies {
@@ -34,9 +33,11 @@ fun Project.applyShadowConfiguration() {
         exclude("LICENSE*")
         exclude("META-INF/maven/**")
     }
-    val javaComponent = components["java"] as AdhocComponentWithVariants
-    // I don't think we want this published (it's the shadow jar)
-    javaComponent.withVariantsFromConfiguration(configurations["shadowRuntimeElements"]) {
-        skip()
+
+    afterEvaluate {
+        val javaComponent = components["java"] as AdhocComponentWithVariants
+        javaComponent.withVariantsFromConfiguration(configurations["shadowRuntimeElements"]) {
+            skip()
+        }
     }
 }

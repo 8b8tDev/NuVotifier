@@ -1,26 +1,29 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     `kotlin-dsl`
-    kotlin("jvm") version embeddedKotlinVersion
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_24
+    targetCompatibility = JavaVersion.VERSION_24
+}
+
+kotlin {
+    compilerOptions {
+        // Gradle 9.1 embeds Kotlin 2.2, whose highest build-script target is JVM 24.
+        // NuVotifier itself is compiled for Java 25 in CommonJavaConfig.
+        jvmTarget.set(JvmTarget.JVM_24)
+    }
 }
 
 repositories {
     mavenCentral()
     gradlePluginPortal()
-    maven {
-        name = "sponge"
-        url = uri("https://repo.spongepowered.org/repository/maven-public/")
-    }
-    maven {
-        name = "fabric"
-        url = uri("https://maven.fabricmc.net/")
-    }
 }
 
 dependencies {
     implementation(gradleApi())
-    implementation("org.ajoberstar.grgit:grgit-gradle:4.1.1")
-    implementation("gradle.plugin.com.github.johnrengelman:shadow:7.1.2")
-    implementation("org.jfrog.buildinfo:build-info-extractor-gradle:4.27.1")
-    implementation("org.spongepowered:spongegradle-plugin-development:2.0.0")
-    implementation("net.fabricmc:fabric-loom:1.0-SNAPSHOT")
+    implementation("com.gradleup.shadow:shadow-gradle-plugin:9.1.0")
+    implementation("org.jfrog.buildinfo:build-info-extractor-gradle:6.0.4")
 }

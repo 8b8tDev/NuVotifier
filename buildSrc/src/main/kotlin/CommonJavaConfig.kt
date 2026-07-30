@@ -10,7 +10,7 @@ import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.withType
 
-fun Project.applyCommonJavaConfiguration(sourcesJar: Boolean, javaRelease: Int = 8, banSlf4j: Boolean = true) {
+fun Project.applyCommonJavaConfiguration(sourcesJar: Boolean, javaRelease: Int = 25, banSlf4j: Boolean = true) {
     applyCommonConfiguration()
     apply(plugin = "eclipse")
     apply(plugin = "idea")
@@ -31,6 +31,7 @@ fun Project.applyCommonJavaConfiguration(sourcesJar: Boolean, javaRelease: Int =
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        jvmArgs("--sun-misc-unsafe-memory-access=allow")
     }
 
     dependencies {
@@ -40,6 +41,7 @@ fun Project.applyCommonJavaConfiguration(sourcesJar: Boolean, javaRelease: Int =
         "testImplementation"("org.mockito:mockito-core:${Versions.MOCKITO}")
         "testImplementation"("org.mockito:mockito-junit-jupiter:${Versions.MOCKITO}")
         "testRuntimeOnly"("org.junit.jupiter:junit-jupiter-engine:${Versions.JUNIT}")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:${Versions.JUNIT_PLATFORM}")
     }
 
     // Java 8 turns on doclint which we fail
